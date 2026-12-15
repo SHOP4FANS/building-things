@@ -1,6 +1,9 @@
 :root {
   --paper: #f7f6f3;
   --ink: #080807;
+  --tape: #f9ca10;
+  --dot: rgba(8, 8, 7, 0.17);
+  --dot-gap: 24px;
 }
 
 * { box-sizing: border-box; }
@@ -18,7 +21,9 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-.slide {
+/* ---------- Notebook pages ---------- */
+
+.page {
   position: relative;
   min-height: 100svh;
   padding: 2rem;
@@ -27,9 +32,113 @@ body {
   scroll-snap-align: start;
   scroll-snap-stop: always;
   text-align: center;
+  background-color: var(--paper);
+  /* dotted notebook paper */
+  background-image: radial-gradient(circle at 1px 1px, var(--dot) 1px, transparent 1.4px);
+  background-size: var(--dot-gap) var(--dot-gap);
+  background-position: calc(50% - var(--dot-gap) / 2) 12px;
+}
+
+/* With JS: pages lie stacked like a top-bound notepad. A turn is played by notebook.js,
+   which slices the page into strips and curls them up over the top edge. */
+.js,
+.js body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.js .notebook {
+  position: fixed;
+  inset: 0;
+  perspective: 4200px;
+  perspective-origin: 50% 0;
+}
+
+.js .page {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+}
+
+.js .page.is-flipped { visibility: hidden; }
+
+/* shadow the lifting sheet casts on the page below */
+.js .page::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(to bottom, rgba(8, 8, 7, 0.22), rgba(8, 8, 7, 0.04) 75%);
+  opacity: var(--shade, 0);
+}
+
+/* the sheet being turned: a chain of strips, each hinged on the one above */
+.flipper,
+.flip-strip {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+
+.flipper {
+  top: 0;
+  height: 100%;
+  z-index: 100;
+}
+
+.flip-strip { transform-origin: 50% 0; }
+
+.flip-face,
+.flip-back {
+  position: absolute;
+  inset: 0 0 -1px;
+  overflow: hidden;
+  backface-visibility: hidden;
+}
+
+.flip-back {
+  transform: rotateX(180deg);
+  background-color: #efede8;
+}
+
+.flip-face > .page {
+  inset: auto;
+  top: 0;
+  left: 0;
+  width: 100%;
+}
+
+.flip-light {
+  position: absolute;
+  inset: 0;
+  background: var(--ink);
+  opacity: var(--light, 0);
 }
 
 .centered-copy { max-width: 90vw; }
+
+/* ---------- Navigation: hand-drawn page number and arrows ---------- */
+
+.glyph-sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.glyph {
+  display: block;
+  fill: currentColor;
+  overflow: visible;
+  /* extra ink so the pen line carries the same weight as the Cormorant text around it */
+  stroke: currentColor;
+  stroke-width: 9;
+  stroke-linejoin: round;
+}
 
 .slide-navigation {
   position: absolute;
@@ -37,28 +146,49 @@ body {
   right: 1.5rem;
   display: flex;
   align-items: center;
-  gap: 0.3rem;
-  font-size: 1.1rem;
-  line-height: 1;
+  gap: 0.45rem;
 }
 
-.slide-navigation > span { margin-right: 0.15rem; }
+.page-count {
+  display: flex;
+  align-items: center;
+  margin-right: 0.2rem;
+}
 
 .slide-navigation a {
-  display: grid;
-  width: 1.7rem;
-  height: 1.7rem;
-  place-items: center;
-  border: 1px solid currentColor;
-  border-radius: 50%;
+  position: relative;
+  display: block;
   color: inherit;
-  text-decoration: none;
-  transition: background 150ms ease, color 150ms ease;
 }
 
-.slide-navigation a:hover {
-  background: var(--ink);
-  color: var(--paper);
+/* scroll indicator: as you scroll, the pen retraces the circle with a bolder line, clockwise
+   from the top; a full retrace turns the page. Hovering retraces the whole arrow. */
+@property --pull {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --hover {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+.slide-navigation a { transition: --pull 120ms linear, --hover 250ms ease; }
+.slide-navigation a.is-resting { transition: --pull 400ms ease-out, --hover 250ms ease; }
+.slide-navigation a:hover,
+.slide-navigation a:focus-visible { --hover: 1; }
+
+.glyph.trace {
+  position: absolute;
+  inset: 0;
+  stroke: currentColor;
+  stroke-width: 20;
+  stroke-linejoin: round;
+  pointer-events: none;
+  -webkit-mask: conic-gradient(#000 calc(max(var(--pull), var(--hover)) * 1turn), transparent 0);
+  mask: conic-gradient(#000 calc(max(var(--pull), var(--hover)) * 1turn), transparent 0);
 }
 
 h1,
@@ -73,40 +203,71 @@ h1 {
 }
 
 .with {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: 0;
-  margin-top: 0.5em;
+  display: grid;
+  justify-items: center;
+  gap: 0.18em;
+  margin-top: 0.55em;
   font-size: clamp(2rem, 4vw, 4.5rem);
   line-height: 1;
 }
 
-.word-window {
-  width: 6.4em;
-  height: 1.05em;
+/* "with" and the typed word sit either side of the centre line */
+.with-line {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: baseline;
+  column-gap: 0.42em;
+  width: 100%;
+}
+
+.with-line > span:first-child { justify-self: end; }
+
+/* handwritten word: x-height of the pen writing matches the x-height of the type */
+.scribble-line { justify-self: start; }
+
+.scribble {
+  --unit: 0.0063em;
+  width: calc(var(--w) * var(--unit));
+  height: calc((var(--a) + var(--d)) * var(--unit));
+  vertical-align: calc(var(--d) * var(--unit) * -1);
+  overflow: visible;
+  fill: var(--ink);
+  /* extra ink so the pen line carries the weight of the type, as with the nav glyphs */
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+
+/* the pen: strokes in a mask uncover the traced ink as they are drawn */
+.scribble .pen path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 26;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.scribble .tape { stroke: none; }
+.scribble .tape-body { fill: var(--tape); filter: url(#tape-surface); }
+.scribble .tape-sheen { fill: url(#tape-sheen); }
+.scribble .tape-roll { fill: url(#tape-roll); }
+
+/* darker rim, so each strip reads on its own when they are stacked */
+.scribble .tape-edge {
+  fill: none;
+  stroke: #a77a00;
+  stroke-opacity: 0.6;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
   overflow: hidden;
-  text-align: center;
-  font-style: italic;
-}
-
-.word-stack {
-  display: block;
-  animation: roll-words 9s cubic-bezier(.65, 0, .35, 1) infinite;
-}
-
-.word-stack span {
-  display: block;
-  height: 1.05em;
-}
-
-@keyframes roll-words {
-  0%, 17% { transform: translateY(0); }
-  24%, 42% { transform: translateY(-20%); }
-  49%, 67% { transform: translateY(-40%); }
-  74%, 92% { transform: translateY(-60%); }
-  100% { transform: translateY(-80%); }
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .services p,
@@ -221,7 +382,7 @@ button:hover { text-decoration: underline; text-underline-offset: 0.16em; }
 }
 
 @media (max-width: 520px) {
-  .slide { padding: 1.5rem; }
+  .page { padding: 1.5rem; }
   .slide-navigation { top: 1rem; right: 1rem; }
   .site-footer { right: 1rem; bottom: 1rem; }
   h1 { font-size: clamp(3.4rem, 17vw, 5.25rem); }
@@ -232,5 +393,4 @@ button:hover { text-decoration: underline; text-underline-offset: 0.16em; }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .word-stack { animation: none; }
 }
